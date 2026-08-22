@@ -170,3 +170,9 @@ MIT License — see [LICENSE](LICENSE) for details.
 - [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) by SteamDeckHomebrew
 - [Home Assistant](https://www.home-assistant.io/) REST API
 - Inspired by the Decky plugin community
+
+---
+
+## ❤️ Supports
+
+buymeacoffee.com/Shiroberto38
