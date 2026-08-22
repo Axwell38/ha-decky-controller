@@ -5,7 +5,6 @@ import {
   PanelSectionRow,
   Field,
   Toggle,
-  TextField,
   SliderField,
   definePlugin,
 } from "@decky/ui";
@@ -31,7 +30,10 @@ const getSettings = callable<[], Settings>("get_settings");
 const saveSettings = callable<[{ ha_url: string; ha_token: string; visible_entities: string[] }], { success: boolean }>("save_settings");
 const getEntities = callable<[], { entities?: Entity[]; error?: string }>("get_entities");
 const toggleEntity = callable<[{ entity_id: string; current_state: string }], { success?: boolean; new_state?: string }>("toggle_entity");
-const setBrightness = callable<[{ entity_id: string; brightness: number }], { success?: boolean; brightness?: number }>("set_brightness");
+const setBrightness = callable<[{ entity_id: string; brightness: number }], { success?: boolean }>("set_brightness");
+const discoverHa = callable<[], { found: boolean; url?: string }>("discover_ha");
+const startOauth = callable<[], { auth_url: string }>("start_oauth");
+const checkOauthStatus = callable<[], { success: boolean }>("check_oauth_status");
 
 const Content: FC = () => {
   const [entities, setEntities] = useState<Entity[]>([]);
@@ -40,6 +42,8 @@ const Content: FC = () => {
   const [page, setPage] = useState<"main" | "settings">("main");
   const [settings, setSettings] = useState<Settings>({ ha_url: "", ha_token: "", visible_entities: [] });
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [oauthPending, setOauthPending] = useState(false);
+  const [oauthSuccess, setOauthSuccess] = useState(false);
 
   const fetchEntities = async () => {
     setLoading(true);
@@ -69,6 +73,40 @@ const Content: FC = () => {
     fetchEntities();
   }, []);
 
+  useEffect(() => {
+    if (!oauthPending) return;
+    const interval = setInterval(async () => {
+      const result = await checkOauthStatus();
+      if (result.success) {
+        setOauthPending(false);
+        setOauthSuccess(true);
+        clearInterval(interval);
+        await loadSettings();
+        await fetchEntities();
+      }
+    }, 2000);
+    return () => clearInterval(interval);
+  }, [oauthPending]);
+
+  const handleConnectOAuth = async () => {
+    setOauthPending(true);
+    setOauthSuccess(false);
+    try {
+      const discovery = await discoverHa();
+      if (discovery.found && discovery.url) {
+        const s = await getSettings();
+        if (!s.ha_url) {
+          await saveSettings({ ha_url: discovery.url, ha_token: s.ha_token ?? "", visible_entities: s.visible_entities ?? [] } as any);
+        }
+      }
+      const oauth = await startOauth();
+      window.open(oauth.auth_url, "_blank");
+    } catch (e) {
+      setOauthPending(false);
+      setError(String(e));
+    }
+  };
+
   const handleToggle = async (entity: Entity) => {
     setTogglingId(entity.entity_id);
     try {
@@ -95,24 +133,23 @@ const Content: FC = () => {
     } catch (e) {}
   };
 
-  const handleSave = async () => {
-    await saveSettings({ ha_url: settings.ha_url, ha_token: settings.ha_token, visible_entities: settings.visible_entities ?? [] } as any);
-    setPage("main");
-    fetchEntities();
-  };
-
-  const toggleVisible = (entity_id: string) => {
+  const toggleVisible = async (entity_id: string) => {
     const current = settings.visible_entities ?? [];
     const updated = current.includes(entity_id)
       ? current.filter((id) => id !== entity_id)
       : [...current, entity_id];
-    setSettings({ ...settings, visible_entities: updated });
+    const newSettings = { ...settings, visible_entities: updated };
+    setSettings(newSettings);
+    const s = await getSettings();
+    await saveSettings({ ha_url: s.ha_url, ha_token: s.ha_token, visible_entities: updated } as any);
   };
 
   const isVisible = (entity_id: string) => {
     const visible = settings.visible_entities ?? [];
-    return visible.length === 0 || visible.includes(entity_id);
+    return visible.includes(entity_id);
   };
+
+  const isConfigured = settings.ha_url && settings.ha_token;
 
   if (page === "settings") {
     const switches = entities.filter((e) => e.domain === "switch");
@@ -121,20 +158,22 @@ const Content: FC = () => {
     return (
       <PanelSection title="Parametres">
         <PanelSectionRow>
-          <Field label="URL Home Assistant">
-            <TextField
-              value={settings.ha_url}
-              onChange={(e: any) => setSettings({ ...settings, ha_url: e.target.value })}
-            />
+          <Field label="Connexion Home Assistant">
+            {oauthSuccess ? (
+              <div style={{ color: "#4CAF50" }}>✅ Connecte !</div>
+            ) : oauthPending ? (
+              <div style={{ color: "#FF9800" }}>⏳ En attente...</div>
+            ) : (
+              <div style={{ color: isConfigured ? "#4CAF50" : "#f44336" }}>
+                {isConfigured ? "✅ Configure" : "❌ Non configure"}
+              </div>
+            )}
           </Field>
         </PanelSectionRow>
         <PanelSectionRow>
-          <Field label="Token">
-            <TextField
-              value={settings.ha_token}
-              onChange={(e: any) => setSettings({ ...settings, ha_token: e.target.value })}
-            />
-          </Field>
+          <ButtonItem layout="below" onClick={handleConnectOAuth} disabled={oauthPending}>
+            {oauthPending ? "⏳ Attente connexion..." : "🔑 Se connecter a HA"}
+          </ButtonItem>
         </PanelSectionRow>
 
         {switches.length > 0 && (
@@ -170,9 +209,6 @@ const Content: FC = () => {
         ))}
 
         <PanelSectionRow>
-          <ButtonItem layout="below" onClick={handleSave}>Sauvegarder</ButtonItem>
-        </PanelSectionRow>
-        <PanelSectionRow>
           <ButtonItem layout="below" onClick={() => setPage("main")}>Retour</ButtonItem>
         </PanelSectionRow>
       </PanelSection>
@@ -181,6 +217,7 @@ const Content: FC = () => {
 
   const visibleSwitches = entities.filter((e) => e.domain === "switch" && isVisible(e.entity_id));
   const visibleLights = entities.filter((e) => e.domain === "light" && isVisible(e.entity_id));
+  const noneSelected = visibleSwitches.length === 0 && visibleLights.length === 0;
 
   return (
     <>
@@ -194,6 +231,24 @@ const Content: FC = () => {
           <ButtonItem layout="below" onClick={() => setPage("settings")}>Parametres</ButtonItem>
         </PanelSectionRow>
       </PanelSection>
+
+      {!isConfigured && (
+        <PanelSection title="Configuration requise">
+          <PanelSectionRow>
+            <Field label="">Allez dans Parametres et cliquez "Se connecter a HA"</Field>
+          </PanelSectionRow>
+        </PanelSection>
+      )}
+
+      {isConfigured && noneSelected && (
+        <PanelSection>
+          <PanelSectionRow>
+            <Field label="">
+              👆 Rendez-vous dans Parametres pour choisir les appareils a afficher ici.
+            </Field>
+          </PanelSectionRow>
+        </PanelSection>
+      )}
 
       {error && (
         <PanelSection title="Erreur">
@@ -240,14 +295,6 @@ const Content: FC = () => {
               )}
             </PanelSectionRow>
           ))}
-        </PanelSection>
-      )}
-
-      {!loading && !error && visibleSwitches.length === 0 && visibleLights.length === 0 && (
-        <PanelSection title="Info">
-          <PanelSectionRow>
-            <Field label="">Aucun appareil visible. Configurez dans Parametres.</Field>
-          </PanelSectionRow>
         </PanelSection>
       )}
     </>
