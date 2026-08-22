@@ -75,7 +75,30 @@ sudo systemctl restart plugin_loader
 7. Go back and click **Actualiser** (Refresh)
 
 ---
+## ⌨️ Alternative Configuration (Terminal)
 
+If the text fields are too small in the Decky menu, configure via terminal in Desktop Mode:
+
+```bash
+mkdir -p ~/homebrew/settings/ha-controller
+nano ~/homebrew/settings/ha-controller/settings.json
+```
+
+Paste this content with your values:
+
+```json
+{
+  "ha_url": "http://192.168.1.XXX:8123",
+  "ha_token": "YOUR_TOKEN_HERE",
+  "visible_entities": []
+}
+```
+
+Save with **Ctrl+O** → Enter → **Ctrl+X**, then restart Decky:
+
+```bash
+sudo systemctl restart plugin_loader
+```
 ## 📁 Project Structure
 
 ```
