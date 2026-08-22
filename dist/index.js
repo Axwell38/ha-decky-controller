@@ -82,9 +82,6 @@ const saveSettings = callable("save_settings");
 const getEntities = callable("get_entities");
 const toggleEntity = callable("toggle_entity");
 const setBrightness = callable("set_brightness");
-const discoverHa = callable("discover_ha");
-const startOauth = callable("start_oauth");
-const checkOauthStatus = callable("check_oauth_status");
 const Content = () => {
     const [entities, setEntities] = SP_REACT.useState([]);
     const [loading, setLoading] = SP_REACT.useState(false);
@@ -92,8 +89,6 @@ const Content = () => {
     const [page, setPage] = SP_REACT.useState("main");
     const [settings, setSettings] = SP_REACT.useState({ ha_url: "", ha_token: "", visible_entities: [] });
     const [togglingId, setTogglingId] = SP_REACT.useState(null);
-    const [oauthPending, setOauthPending] = SP_REACT.useState(false);
-    const [oauthSuccess, setOauthSuccess] = SP_REACT.useState(false);
     const fetchEntities = async () => {
         setLoading(true);
         setError(null);
@@ -122,40 +117,6 @@ const Content = () => {
         loadSettings();
         fetchEntities();
     }, []);
-    SP_REACT.useEffect(() => {
-        if (!oauthPending)
-            return;
-        const interval = setInterval(async () => {
-            const result = await checkOauthStatus();
-            if (result.success) {
-                setOauthPending(false);
-                setOauthSuccess(true);
-                clearInterval(interval);
-                await loadSettings();
-                await fetchEntities();
-            }
-        }, 2000);
-        return () => clearInterval(interval);
-    }, [oauthPending]);
-    const handleConnectOAuth = async () => {
-        setOauthPending(true);
-        setOauthSuccess(false);
-        try {
-            const discovery = await discoverHa();
-            if (discovery.found && discovery.url) {
-                const s = await getSettings();
-                if (!s.ha_url) {
-                    await saveSettings({ ha_url: discovery.url, ha_token: s.ha_token ?? "", visible_entities: s.visible_entities ?? [] });
-                }
-            }
-            const oauth = await startOauth();
-            window.open(oauth.auth_url, "_blank");
-        }
-        catch (e) {
-            setOauthPending(false);
-            setError(String(e));
-        }
-    };
     const handleToggle = async (entity) => {
         setTogglingId(entity.entity_id);
         try {
@@ -174,30 +135,30 @@ const Content = () => {
         }
         catch (e) { }
     };
-    const toggleVisible = async (entity_id) => {
+    const handleSave = async () => {
+        await saveSettings({ ha_url: settings.ha_url, ha_token: settings.ha_token, visible_entities: settings.visible_entities ?? [] });
+        setPage("main");
+        fetchEntities();
+    };
+    const toggleVisible = (entity_id) => {
         const current = settings.visible_entities ?? [];
         const updated = current.includes(entity_id)
             ? current.filter((id) => id !== entity_id)
             : [...current, entity_id];
-        const newSettings = { ...settings, visible_entities: updated };
-        setSettings(newSettings);
-        const s = await getSettings();
-        await saveSettings({ ha_url: s.ha_url, ha_token: s.ha_token, visible_entities: updated });
+        setSettings({ ...settings, visible_entities: updated });
     };
     const isVisible = (entity_id) => {
         const visible = settings.visible_entities ?? [];
-        return visible.includes(entity_id);
+        return visible.length === 0 || visible.includes(entity_id);
     };
-    const isConfigured = settings.ha_url && settings.ha_token;
     if (page === "settings") {
         const switches = entities.filter((e) => e.domain === "switch");
         const lights = entities.filter((e) => e.domain === "light");
-        return (SP_JSX.jsxs(DFL.PanelSection, { title: "Parametres", children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: "Connexion Home Assistant", children: oauthSuccess ? (SP_JSX.jsx("div", { style: { color: "#4CAF50" }, children: "\u2705 Connecte !" })) : oauthPending ? (SP_JSX.jsx("div", { style: { color: "#FF9800" }, children: "\u23F3 En attente..." })) : (SP_JSX.jsx("div", { style: { color: isConfigured ? "#4CAF50" : "#f44336" }, children: isConfigured ? "✅ Configure" : "❌ Non configure" })) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: handleConnectOAuth, disabled: oauthPending, children: oauthPending ? "⏳ Attente connexion..." : "🔑 Se connecter a HA" }) }), switches.length > 0 && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: "\u2500\u2500 Interrupteurs \u2500\u2500" }) })), switches.map((entity) => (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: entity.name, children: SP_JSX.jsx(DFL.Toggle, { value: settings.visible_entities?.includes(entity.entity_id) ?? false, onChange: () => toggleVisible(entity.entity_id) }) }) }, entity.entity_id))), lights.length > 0 && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: "\u2500\u2500 Lumieres \u2500\u2500" }) })), lights.map((entity) => (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: entity.name, children: SP_JSX.jsx(DFL.Toggle, { value: settings.visible_entities?.includes(entity.entity_id) ?? false, onChange: () => toggleVisible(entity.entity_id) }) }) }, entity.entity_id))), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => setPage("main"), children: "Retour" }) })] }));
+        return (SP_JSX.jsxs(DFL.PanelSection, { title: "Parametres", children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: "URL Home Assistant", children: SP_JSX.jsx(DFL.TextField, { value: settings.ha_url, onChange: (e) => setSettings({ ...settings, ha_url: e.target.value }) }) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: "Token", children: SP_JSX.jsx(DFL.TextField, { value: settings.ha_token, onChange: (e) => setSettings({ ...settings, ha_token: e.target.value }) }) }) }), switches.length > 0 && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: "\u2500\u2500 Interrupteurs \u2500\u2500" }) })), switches.map((entity) => (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: entity.name, children: SP_JSX.jsx(DFL.Toggle, { value: settings.visible_entities?.includes(entity.entity_id) ?? false, onChange: () => toggleVisible(entity.entity_id) }) }) }, entity.entity_id))), lights.length > 0 && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: "\u2500\u2500 Lumieres \u2500\u2500" }) })), lights.map((entity) => (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: entity.name, children: SP_JSX.jsx(DFL.Toggle, { value: settings.visible_entities?.includes(entity.entity_id) ?? false, onChange: () => toggleVisible(entity.entity_id) }) }) }, entity.entity_id))), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: handleSave, children: "Sauvegarder" }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => setPage("main"), children: "Retour" }) })] }));
     }
     const visibleSwitches = entities.filter((e) => e.domain === "switch" && isVisible(e.entity_id));
     const visibleLights = entities.filter((e) => e.domain === "light" && isVisible(e.entity_id));
-    const noneSelected = visibleSwitches.length === 0 && visibleLights.length === 0;
-    return (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsxs(DFL.PanelSection, { children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: fetchEntities, disabled: loading, children: loading ? "Chargement..." : "Actualiser" }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => setPage("settings"), children: "Parametres" }) })] }), !isConfigured && (SP_JSX.jsx(DFL.PanelSection, { title: "Configuration requise", children: SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: "", children: "Allez dans Parametres et cliquez \"Se connecter a HA\"" }) }) })), isConfigured && noneSelected && (SP_JSX.jsx(DFL.PanelSection, { children: SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: "", children: "\uD83D\uDC46 Rendez-vous dans Parametres pour choisir les appareils a afficher ici." }) }) })), error && (SP_JSX.jsx(DFL.PanelSection, { title: "Erreur", children: SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: "", children: error }) }) })), visibleSwitches.length > 0 && (SP_JSX.jsx(DFL.PanelSection, { title: "Interrupteurs", children: visibleSwitches.map((entity) => (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: entity.name, description: entity.state === "on" ? "Allume" : "Eteint", children: SP_JSX.jsx(DFL.Toggle, { value: entity.state === "on", onChange: () => handleToggle(entity), disabled: togglingId === entity.entity_id }) }) }, entity.entity_id))) })), visibleLights.length > 0 && (SP_JSX.jsx(DFL.PanelSection, { title: "Lumieres", children: visibleLights.map((entity) => (SP_JSX.jsxs(DFL.PanelSectionRow, { children: [SP_JSX.jsx(DFL.Field, { label: entity.name, description: entity.state === "on" ? "Allumee" : "Eteinte", children: SP_JSX.jsx(DFL.Toggle, { value: entity.state === "on", onChange: () => handleToggle(entity), disabled: togglingId === entity.entity_id }) }), entity.dimmable && entity.state === "on" && (SP_JSX.jsx(DFL.SliderField, { label: "Luminosite", value: entity.brightness, min: 1, max: 100, step: 5, onChange: (val) => handleBrightness(entity, val) }))] }, entity.entity_id))) }))] }));
+    return (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsxs(DFL.PanelSection, { children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: fetchEntities, disabled: loading, children: loading ? "Chargement..." : "Actualiser" }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => setPage("settings"), children: "Parametres" }) })] }), error && (SP_JSX.jsx(DFL.PanelSection, { title: "Erreur", children: SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: "", children: error }) }) })), visibleSwitches.length > 0 && (SP_JSX.jsx(DFL.PanelSection, { title: "Interrupteurs", children: visibleSwitches.map((entity) => (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: entity.name, description: entity.state === "on" ? "Allume" : "Eteint", children: SP_JSX.jsx(DFL.Toggle, { value: entity.state === "on", onChange: () => handleToggle(entity), disabled: togglingId === entity.entity_id }) }) }, entity.entity_id))) })), visibleLights.length > 0 && (SP_JSX.jsx(DFL.PanelSection, { title: "Lumieres", children: visibleLights.map((entity) => (SP_JSX.jsxs(DFL.PanelSectionRow, { children: [SP_JSX.jsx(DFL.Field, { label: entity.name, description: entity.state === "on" ? "Allumee" : "Eteinte", children: SP_JSX.jsx(DFL.Toggle, { value: entity.state === "on", onChange: () => handleToggle(entity), disabled: togglingId === entity.entity_id }) }), entity.dimmable && entity.state === "on" && (SP_JSX.jsx(DFL.SliderField, { label: "Luminosite", value: entity.brightness, min: 1, max: 100, step: 5, onChange: (val) => handleBrightness(entity, val) }))] }, entity.entity_id))) })), !loading && !error && visibleSwitches.length === 0 && visibleLights.length === 0 && (SP_JSX.jsx(DFL.PanelSection, { title: "Info", children: SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: "", children: "Aucun appareil visible. Configurez dans Parametres." }) }) }))] }));
 };
 var index = DFL.definePlugin(() => ({
     name: "HA Controller",
