@@ -11,8 +11,9 @@ Control your **Home Assistant** switches and lights directly from your Steam Dec
 - 💡 Toggle **switches** and **lights** on/off
 - 🔆 **Brightness slider** for dimmable lights
 - ⚙️ Choose which devices to display on the main screen
+- 🔑 **OAuth login** — no token to copy manually
+- 🔄 **Automatic token refresh** — stays connected permanently
 - 💾 Persistent configuration across sessions
-- 🔒 Secure local connection via Long-Lived Access Token
 
 ---
 
@@ -20,23 +21,12 @@ Control your **Home Assistant** switches and lights directly from your Steam Dec
 
 - Steam Deck with **[Decky Loader](https://decky.xyz)** installed
 - Home Assistant instance accessible on your **local network**
-- A **Long-Lived Access Token** from Home Assistant
-
----
-
-## 🔑 Create a Home Assistant Token
-
-1. Open Home Assistant in a browser
-2. Click your **profile** (bottom left)
-3. Scroll down to **"Long-Lived Access Tokens"**
-4. Click **"Create Token"**, give it a name (e.g. `steam-deck`)
-5. **Copy the token** — it will only be shown once!
 
 ---
 
 ## 🚀 Installation
 
-### Option A — Manual install
+### Manual install
 
 1. Switch to **Desktop Mode** on your Steam Deck
 2. Download the latest release ZIP from the [Releases page](https://github.com/Axwell38/ha-decky-controller/releases)
@@ -47,37 +37,31 @@ Control your **Home Assistant** switches and lights directly from your Steam Dec
 sudo systemctl restart plugin_loader
 ```
 
-### Option B — Build from source
+---
 
-Requirements: Node.js 20+, pnpm
+## 🔑 First Connection (OAuth)
 
-```bash
-git clone https://github.com/Axwell38/ha-decky-controller.git
-cd ha-decky-controller
-pnpm install
-pnpm build
-cp -r . ~/homebrew/plugins/ha-decky-controller
-sudo systemctl restart plugin_loader
-```
+No token to copy! Just:
+
+1. Open the **Decky menu** (the `···` button on your Steam Deck)
+2. Click **HA Controller → Parametres**
+3. Click **"🔑 Se connecter à HA"**
+4. Log in with your Home Assistant account in the browser
+5. Done — the plugin stays connected automatically!
 
 ---
 
 ## ⚙️ Configuration
 
-1. Open the **Decky menu** (the `···` button on your Steam Deck)
-2. Click **HA Controller**
-3. Click **Parametres** (Settings)
-4. Enter:
-   - **URL**: `http://192.168.1.XXX:8123` (your HA local IP)
-   - **Token**: paste your Long-Lived Access Token
-5. Select which devices to display on the main screen
-6. Click **Sauvegarder** (Save)
-7. Go back and click **Actualiser** (Refresh)
+1. Go to **Parametres** in the plugin
+2. Select which devices to display on the main screen
+3. Click **Sauvegarder**
 
 ---
+
 ## ⌨️ Alternative Configuration (Terminal)
 
-If the text fields are too small in the Decky menu, configure via terminal in Desktop Mode:
+If OAuth doesn't work, configure manually in Desktop Mode:
 
 ```bash
 mkdir -p ~/homebrew/settings/ha-controller
@@ -89,28 +73,15 @@ Paste this content with your values:
 ```json
 {
   "ha_url": "http://192.168.1.XXX:8123",
-  "ha_token": "YOUR_TOKEN_HERE",
+  "ha_token": "YOUR_LONG_LIVED_TOKEN",
   "visible_entities": []
 }
 ```
 
-Save with **Ctrl+O** → Enter → **Ctrl+X**, then restart Decky:
+Save with **Ctrl+O** → Enter → **Ctrl+X**, then:
 
 ```bash
 sudo systemctl restart plugin_loader
-```
-## 📁 Project Structure
-
-```
-ha-decky-controller/
-├── main.py          # Python backend — HA API communication
-├── plugin.json      # Plugin metadata
-├── package.json     # npm config
-├── rollup.config.js # Build config
-├── tsconfig.json    # TypeScript config
-├── requirements.txt # Python dependencies
-└── src/
-    └── index.tsx    # React frontend (Decky UI)
 ```
 
 ---
@@ -129,19 +100,18 @@ ha-decky-controller/
 
 | Problem | Solution |
 |---------|----------|
-| "Parametres non configures" | Go to Settings and save URL + token |
-| "Erreur HTTP 401" | Token is invalid — create a new one in HA |
-| "Erreur HTTP 404" | Wrong URL — check IP and port |
+| "Parametres non configures" | Go to Settings and click "Se connecter à HA" |
+| "Erreur HTTP 401" | Token expired — reconnect via OAuth |
 | Connection timeout | Steam Deck and HA not on the same Wi-Fi |
 | No devices shown | Check your entities are `switch.*` or `light.*` |
+| OAuth browser doesn't open | Try the terminal configuration method |
 
 ---
 
 ## 🔄 Roadmap
 
-- [ ] Auto-refresh every X seconds
+- [ ] Auto-refresh entity states every X seconds
 - [ ] HA Scenes/Scripts support
-- [ ] Temperature/humidity sensors display
 - [ ] RGB color control
 - [ ] Decky Store submission
 
@@ -161,7 +131,7 @@ Pull requests are welcome! For major changes, please open an issue first.
 
 ## 📄 License
 
-MIT License — see [LICENSE](LICENSE) for details.
+MIT License
 
 ---
 
@@ -173,6 +143,8 @@ MIT License — see [LICENSE](LICENSE) for details.
 
 ---
 
-## ❤️ Supports
+## ☕ Support
 
-buymeacoffee.com/Shiroberto38
+If you find this plugin useful, consider buying me a coffee!
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/axwell38)
