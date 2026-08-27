@@ -1,7 +1,10 @@
 import decky_plugin
 import aiohttp
+import asyncio
 import json
 import os
+import base64
+import time
 from aiohttp import web
 
 SETTINGS_FILE = os.path.expanduser("~/homebrew/settings/ha-controller/settings.json")
@@ -12,7 +15,7 @@ def load_settings():
     if os.path.exists(SETTINGS_FILE):
         with open(SETTINGS_FILE, "r") as f:
             return json.load(f)
-    return {"ha_url": "", "ha_token": "", "ha_refresh_token": "", "visible_entities": []}
+    return {"ha_url": "", "ha_token": "", "ha_refresh_token": "", "visible_entities": [], "language": "fr"}
 
 def save_settings_file(settings):
     os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
@@ -23,10 +26,7 @@ class Plugin:
     _oauth_token = None
     _oauth_server = None
 
-    async def _refresh_token_if_needed(self, status_code: int) -> bool:
-        """Rafraîchit le token si 401. Retourne True si OK."""
-        if status_code != 401:
-            return False
+    async def _do_refresh(self):
         settings = load_settings()
         refresh_token = settings.get("ha_refresh_token")
         ha_url = settings.get("ha_url", HA_MDNS)
@@ -53,7 +53,15 @@ class Plugin:
             decky_plugin.logger.error(f"Token refresh failed: {e}")
         return False
 
+    async def _refresh_token_if_needed(self, status_code: int) -> bool:
+        if status_code != 401:
+            return False
+        return await self._do_refresh()
+
     async def discover_ha(self):
+        settings = load_settings()
+        if settings.get("ha_url") and settings.get("ha_token"):
+            return {"found": True, "url": settings["ha_url"]}
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.get(f"{HA_MDNS}/api/", timeout=aiohttp.ClientTimeout(total=3)) as resp:
@@ -123,7 +131,7 @@ class Plugin:
                         self._oauth_token = data["access_token"]
                         decky_plugin.logger.info("OAuth token + refresh_token saved!")
                         return web.Response(
-                            text="<html><body style='font-family:sans-serif;text-align:center;padding:50px'><h2>✅ Connecté avec succès !</h2><p>Vous pouvez fermer cette fenêtre et retourner dans Decky.</p></body></html>",
+                            text="<html><body style='font-family:sans-serif;text-align:center;padding:50px'><h2>✅ Connecte !</h2><p>Fermez cette fenetre et retournez dans Decky.</p></body></html>",
                             content_type="text/html"
                         )
                     else:
@@ -140,13 +148,11 @@ class Plugin:
         return load_settings()
 
     async def save_settings(self, config: dict):
-        ha_url = config.get("ha_url", "").rstrip("/")
-        ha_token = config.get("ha_token", "")
-        visible_entities = config.get("visible_entities", [])
         s = load_settings()
-        s["ha_url"] = ha_url
-        s["ha_token"] = ha_token
-        s["visible_entities"] = visible_entities
+        s["ha_url"] = config.get("ha_url", "").rstrip("/")
+        s["ha_token"] = config.get("ha_token", "")
+        s["visible_entities"] = config.get("visible_entities", [])
+        s["language"] = config.get("language", "fr")
         save_settings_file(s)
         return {"success": True}
 
@@ -162,8 +168,7 @@ class Plugin:
                 async with aiohttp.ClientSession() as session:
                     async with session.get(f"{url}/api/states", headers=headers, timeout=aiohttp.ClientTimeout(total=5)) as resp:
                         if resp.status == 401 and attempt == 0:
-                            refreshed = await self._refresh_token_if_needed(401)
-                            if refreshed:
+                            if await self._do_refresh():
                                 continue
                         if resp.status != 200:
                             return {"error": f"Erreur HTTP {resp.status}"}
@@ -189,7 +194,7 @@ class Plugin:
                 return {"entities": entities}
             except Exception as e:
                 return {"error": str(e)}
-        return {"error": "Echec apres refresh token"}
+        return {"error": "Echec apres refresh"}
 
     async def toggle_entity(self, config: dict):
         entity_id = config.get("entity_id", "")
@@ -212,8 +217,7 @@ class Plugin:
                         timeout=aiohttp.ClientTimeout(total=5)
                     ) as resp:
                         if resp.status == 401 and attempt == 0:
-                            refreshed = await self._refresh_token_if_needed(401)
-                            if refreshed:
+                            if await self._do_refresh():
                                 continue
                         if resp.status in (200, 201):
                             return {"success": True, "new_state": "off" if current_state == "on" else "on"}
@@ -221,7 +225,7 @@ class Plugin:
                             return {"error": f"Erreur HTTP {resp.status}"}
             except Exception as e:
                 return {"error": str(e)}
-        return {"error": "Echec apres refresh token"}
+        return {"error": "Echec apres refresh"}
 
     async def set_brightness(self, config: dict):
         entity_id = config.get("entity_id", "")
@@ -243,8 +247,7 @@ class Plugin:
                         timeout=aiohttp.ClientTimeout(total=5)
                     ) as resp:
                         if resp.status == 401 and attempt == 0:
-                            refreshed = await self._refresh_token_if_needed(401)
-                            if refreshed:
+                            if await self._do_refresh():
                                 continue
                         if resp.status in (200, 201):
                             return {"success": True, "brightness": brightness_pct}
@@ -252,10 +255,30 @@ class Plugin:
                             return {"error": f"Erreur HTTP {resp.status}"}
             except Exception as e:
                 return {"error": str(e)}
-        return {"error": "Echec apres refresh token"}
+        return {"error": "Echec apres refresh"}
 
     async def _main(self):
         decky_plugin.logger.info("HA Controller plugin demarre")
+        while True:
+            await asyncio.sleep(60)
+            try:
+                settings = load_settings()
+                token = settings.get("ha_token", "")
+                if not token:
+                    continue
+                parts = token.split(".")
+                if len(parts) < 2:
+                    continue
+                payload = parts[1] + "=" * (4 - len(parts[1]) % 4)
+                decoded = json.loads(base64.b64decode(payload))
+                exp = decoded.get("exp", 0)
+                remaining = exp - time.time()
+                decky_plugin.logger.info(f"Token expire dans {int(remaining/60)} minutes")
+                if remaining < 300:
+                    decky_plugin.logger.info("Rafraichissement preventif du token...")
+                    await self._do_refresh()
+            except Exception as e:
+                decky_plugin.logger.error(f"Token check error: {e}")
 
     async def _unload(self):
         if self._oauth_server:

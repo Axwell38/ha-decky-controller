@@ -6,34 +6,10 @@ import {
   Field,
   Toggle,
   SliderField,
-  DropdownItem,
   definePlugin,
 } from "@decky/ui";
 import { callable } from "@decky/api";
 import { FaHome } from "react-icons/fa";
-const en: Record<string, string> = {
-  settings: "Settings", back: "Back", refresh: "Refresh",
-  connect: "Connect to Home Assistant", connecting: "Waiting for login...",
-  connected: "✅ Connected!", configured: "✅ Configured", not_configured: "❌ Not configured",
-  connection: "Home Assistant Connection", switches: "Switches", lights: "Lights",
-  on: "On", off: "Off", brightness: "Brightness", loading: "Loading...", error: "Error",
-  setup_required: "Setup required", setup_message: "Go to Settings and click \"Connect to Home Assistant\"",
-  no_devices: "Go to Settings to choose which devices to display here.",
-  language: "Language", section_switches: "── Switches ──", section_lights: "── Lights ──"
-};
-
-const fr: Record<string, string> = {
-  settings: "Paramètres", back: "Retour", refresh: "Actualiser",
-  connect: "Se connecter à Home Assistant", connecting: "En attente de connexion...",
-  connected: "✅ Connecté !", configured: "✅ Configuré", not_configured: "❌ Non configuré",
-  connection: "Connexion Home Assistant", switches: "Interrupteurs", lights: "Lumières",
-  on: "Allumé", off: "Éteint", brightness: "Luminosité", loading: "Chargement...", error: "Erreur",
-  setup_required: "Configuration requise", setup_message: "Allez dans Paramètres et cliquez \"Se connecter à Home Assistant\"",
-  no_devices: "Allez dans Paramètres pour choisir les appareils à afficher ici.",
-  language: "Langue", section_switches: "── Interrupteurs ──", section_lights: "── Lumières ──"
-};
-
-const locales: Record<string, Record<string, string>> = { en, fr };
 
 interface Entity {
   entity_id: string;
@@ -51,6 +27,43 @@ interface Settings {
   language?: string;
 }
 
+const LANGUAGES: Record<string, Record<string, string>> = {
+  fr: {
+    connect: "Se connecter a HA",
+    connecting: "En attente...",
+    connected: "✅ Connecte",
+    not_configured: "❌ Non configure",
+    refresh: "Actualiser",
+    settings: "Parametres",
+    back: "Retour",
+    switches: "Interrupteurs",
+    lights: "Lumieres",
+    brightness: "Luminosite",
+    on: "Allume",
+    off: "Eteint",
+    no_devices: "Aucun appareil visible. Configurez dans Parametres.",
+    config_required: "Allez dans Parametres et cliquez Se connecter a HA",
+    language: "Langue",
+  },
+  en: {
+    connect: "Connect to HA",
+    connecting: "Waiting...",
+    connected: "✅ Connected",
+    not_configured: "❌ Not configured",
+    refresh: "Refresh",
+    settings: "Settings",
+    back: "Back",
+    switches: "Switches",
+    lights: "Lights",
+    brightness: "Brightness",
+    on: "On",
+    off: "Off",
+    no_devices: "No devices visible. Configure in Settings.",
+    config_required: "Go to Settings and click Connect to HA",
+    language: "Language",
+  },
+};
+
 const getSettings = callable<[], Settings>("get_settings");
 const saveSettings = callable<[{ ha_url: string; ha_token: string; visible_entities: string[]; language: string }], { success: boolean }>("save_settings");
 const getEntities = callable<[], { entities?: Entity[]; error?: string }>("get_entities");
@@ -60,23 +73,20 @@ const discoverHa = callable<[], { found: boolean; url?: string }>("discover_ha")
 const startOauth = callable<[], { auth_url: string }>("start_oauth");
 const checkOauthStatus = callable<[], { success: boolean }>("check_oauth_status");
 
-const LANGUAGES = [
-  { data: 0, label: "English" },
-  { data: 1, label: "Français" },
-];
-const LANG_CODES = ["en", "fr"];
-
 const Content: FC = () => {
   const [entities, setEntities] = useState<Entity[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState<"main" | "settings">("main");
-  const [settings, setSettings] = useState<Settings>({ ha_url: "", ha_token: "", visible_entities: [], language: "en" });
+  const [settings, setSettings] = useState<Settings>({ ha_url: "", ha_token: "", visible_entities: [], language: "fr" });
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [oauthPending, setOauthPending] = useState(false);
   const [oauthSuccess, setOauthSuccess] = useState(false);
 
-  const t = (key: string) => locales[settings.language ?? "en"]?.[key] ?? locales["en"][key] ?? key;
+  const t = (key: string) => {
+    const l = settings.language ?? "fr";
+    return LANGUAGES[l]?.[key] ?? LANGUAGES["fr"][key] ?? key;
+  };
 
   const fetchEntities = async () => {
     setLoading(true);
@@ -86,7 +96,7 @@ const Content: FC = () => {
       if (result.entities) {
         setEntities(result.entities);
       } else {
-        setError(result.error ?? "Unknown error");
+        setError(result.error ?? "Erreur inconnue");
       }
     } catch (e) {
       setError(String(e));
@@ -129,11 +139,11 @@ const Content: FC = () => {
       if (discovery.found && discovery.url) {
         const s = await getSettings();
         if (!s.ha_url) {
-          await saveSettings({ ha_url: discovery.url, ha_token: s.ha_token ?? "", visible_entities: s.visible_entities ?? [], language: s.language ?? "en" } as any);
+          await saveSettings({ ha_url: discovery.url, ha_token: s.ha_token ?? "", visible_entities: s.visible_entities ?? [], language: s.language ?? "fr" } as any);
         }
       }
       const oauth = await startOauth();
-      window.open(oauth.auth_url, "_blank");
+      window.SteamClient.System.OpenInSystemBrowser(oauth.auth_url);
     } catch (e) {
       setOauthPending(false);
       setError(String(e));
@@ -174,20 +184,19 @@ const Content: FC = () => {
     const newSettings = { ...settings, visible_entities: updated };
     setSettings(newSettings);
     const s = await getSettings();
-    await saveSettings({ ha_url: s.ha_url, ha_token: s.ha_token, visible_entities: updated, language: s.language ?? "en" } as any);
+    await saveSettings({ ha_url: s.ha_url, ha_token: s.ha_token, visible_entities: updated, language: s.language ?? "fr" } as any);
   };
 
-  const handleLanguageChange = async (langIndex: number) => {
-    const langCode = LANG_CODES[langIndex];
-    const newSettings = { ...settings, language: langCode };
+  const handleLanguageChange = async (lang: string) => {
+    const newSettings = { ...settings, language: lang };
     setSettings(newSettings);
     const s = await getSettings();
-    await saveSettings({ ha_url: s.ha_url, ha_token: s.ha_token, visible_entities: s.visible_entities ?? [], language: langCode } as any);
+    await saveSettings({ ha_url: s.ha_url, ha_token: s.ha_token, visible_entities: s.visible_entities ?? [], language: lang } as any);
   };
 
   const isVisible = (entity_id: string) => {
     const visible = settings.visible_entities ?? [];
-    return visible.includes(entity_id);
+    return visible.length === 0 || visible.includes(entity_id);
   };
 
   const isConfigured = settings.ha_url && settings.ha_token;
@@ -195,57 +204,46 @@ const Content: FC = () => {
   if (page === "settings") {
     const switches = entities.filter((e) => e.domain === "switch");
     const lights = entities.filter((e) => e.domain === "light");
-    const currentLangIndex = LANG_CODES.indexOf(settings.language ?? "en");
 
     return (
       <PanelSection title={t("settings")}>
-        {/* Langue */}
+
         <PanelSectionRow>
           <Field label={t("language")} />
         </PanelSectionRow>
         <PanelSectionRow>
-          <ButtonItem
-            layout="below"
-            onClick={() => handleLanguageChange(0)}
-            style={{ opacity: (settings.language ?? "en") === "en" ? 1 : 0.4 }}
-          >
-            🇬🇧 English {(settings.language ?? "en") === "en" ? "✓" : ""}
+          <ButtonItem layout="below" onClick={() => handleLanguageChange("fr")}>
+            {settings.language === "fr" ? "✅ Français" : "Français"}
           </ButtonItem>
         </PanelSectionRow>
         <PanelSectionRow>
-          <ButtonItem
-            layout="below"
-            onClick={() => handleLanguageChange(1)}
-            style={{ opacity: (settings.language ?? "en") === "fr" ? 1 : 0.4 }}
-          >
-            🇫🇷 Français {(settings.language ?? "en") === "fr" ? "✓" : ""}
+          <ButtonItem layout="below" onClick={() => handleLanguageChange("en")}>
+            {settings.language === "en" ? "✅ English" : "English"}
           </ButtonItem>
         </PanelSectionRow>
 
-        {/* OAuth */}
         <PanelSectionRow>
-          <Field label={t("connection")}>
+          <Field label="Home Assistant">
             {oauthSuccess ? (
               <div style={{ color: "#4CAF50" }}>{t("connected")}</div>
             ) : oauthPending ? (
-              <div style={{ color: "#FF9800" }}>{t("connecting")}</div>
+              <div style={{ color: "#FF9800" }}>⏳ {t("connecting")}</div>
             ) : (
               <div style={{ color: isConfigured ? "#4CAF50" : "#f44336" }}>
-                {isConfigured ? t("configured") : t("not_configured")}
+                {isConfigured ? t("connected") : t("not_configured")}
               </div>
             )}
           </Field>
         </PanelSectionRow>
         <PanelSectionRow>
           <ButtonItem layout="below" onClick={handleConnectOAuth} disabled={oauthPending}>
-            {oauthPending ? t("connecting") : t("connect")}
+            {oauthPending ? `⏳ ${t("connecting")}` : `🔑 ${t("connect")}`}
           </ButtonItem>
         </PanelSectionRow>
 
-        {/* Switches */}
         {switches.length > 0 && (
           <PanelSectionRow>
-            <Field label={t("section_switches")} />
+            <Field label={`── ${t("switches")} ──`} />
           </PanelSectionRow>
         )}
         {switches.map((entity) => (
@@ -259,10 +257,9 @@ const Content: FC = () => {
           </PanelSectionRow>
         ))}
 
-        {/* Lights */}
         {lights.length > 0 && (
           <PanelSectionRow>
-            <Field label={t("section_lights")} />
+            <Field label={`── ${t("lights")} ──`} />
           </PanelSectionRow>
         )}
         {lights.map((entity) => (
@@ -285,14 +282,13 @@ const Content: FC = () => {
 
   const visibleSwitches = entities.filter((e) => e.domain === "switch" && isVisible(e.entity_id));
   const visibleLights = entities.filter((e) => e.domain === "light" && isVisible(e.entity_id));
-  const noneSelected = visibleSwitches.length === 0 && visibleLights.length === 0;
 
   return (
     <>
       <PanelSection>
         <PanelSectionRow>
           <ButtonItem layout="below" onClick={fetchEntities} disabled={loading}>
-            {loading ? t("loading") : t("refresh")}
+            {loading ? "..." : t("refresh")}
           </ButtonItem>
         </PanelSectionRow>
         <PanelSectionRow>
@@ -301,23 +297,15 @@ const Content: FC = () => {
       </PanelSection>
 
       {!isConfigured && (
-        <PanelSection title={t("setup_required")}>
-          <PanelSectionRow>
-            <Field label="">{t("setup_message")}</Field>
-          </PanelSectionRow>
-        </PanelSection>
-      )}
-
-      {isConfigured && noneSelected && (
         <PanelSection>
           <PanelSectionRow>
-            <Field label="">👆 {t("no_devices")}</Field>
+            <Field label="">{t("config_required")}</Field>
           </PanelSectionRow>
         </PanelSection>
       )}
 
       {error && (
-        <PanelSection title={t("error")}>
+        <PanelSection title="Erreur">
           <PanelSectionRow><Field label="">{error}</Field></PanelSectionRow>
         </PanelSection>
       )}
@@ -361,6 +349,14 @@ const Content: FC = () => {
               )}
             </PanelSectionRow>
           ))}
+        </PanelSection>
+      )}
+
+      {!loading && !error && isConfigured && visibleSwitches.length === 0 && visibleLights.length === 0 && (
+        <PanelSection>
+          <PanelSectionRow>
+            <Field label="">{t("no_devices")}</Field>
+          </PanelSectionRow>
         </PanelSection>
       )}
     </>
