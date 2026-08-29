@@ -129,7 +129,26 @@ class Plugin:
                             settings["ha_url"] = ha_url
                         save_settings_file(settings)
                         self._oauth_token = data["access_token"]
-                        decky_plugin.logger.info("OAuth token + refresh_token saved!")
+                        decky_plugin.logger.info("OAuth token saved!")
+
+                        # Crée un Long-Lived Token qui n'expire pas
+                        try:
+                            async with aiohttp.ClientSession() as session2:
+                                async with session2.post(
+                                    f"{ha_url}/api/services/auth/create_long_lived_access_token",
+                                    headers={"Authorization": f"Bearer {data['access_token']}", "Content-Type": "application/json"},
+                                    json={"client_name": "HA Controller Steam Deck", "lifespan": 3650}
+                                ) as llt_resp:
+                                    llt_data = await llt_resp.json()
+                                    if "token" in llt_data:
+                                        settings["ha_token"] = llt_data["token"]
+                                        settings["ha_refresh_token"] = ""
+                                        save_settings_file(settings)
+                                        self._oauth_token = llt_data["token"]
+                                        decky_plugin.logger.info("Long-Lived Token created!")
+                        except Exception as e:
+                            decky_plugin.logger.error(f"LLT creation failed: {e}")
+
                         return web.Response(
                             text="<html><body style='font-family:sans-serif;text-align:center;padding:50px'><h2>✅ Connecte !</h2><p>Fermez cette fenetre et retournez dans Decky.</p></body></html>",
                             content_type="text/html"
