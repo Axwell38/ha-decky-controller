@@ -105,6 +105,7 @@ Connexion simplifiée sans token à copier (expire toutes les 30 min, renouvelé
 
 ---
 
+Support buymeacoffee.com/Shiroberto38
 ---
 
 # English
@@ -209,3 +210,5 @@ No token to copy (expires every 30 min, auto-renewed).
 
 - [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader)
 - [Home Assistant](https://www.home-assistant.io/) REST API
+
+Support buymeacoffee.com/Shiroberto38
