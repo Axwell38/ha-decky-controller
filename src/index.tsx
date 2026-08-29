@@ -6,6 +6,7 @@ import {
   Field,
   Toggle,
   SliderField,
+  TextField,
   definePlugin,
 } from "@decky/ui";
 import { callable } from "@decky/api";
@@ -29,7 +30,7 @@ interface Settings {
 
 const LANGUAGES: Record<string, Record<string, string>> = {
   fr: {
-    connect: "Se connecter a HA",
+    connect: "Se connecter a HA (OAuth)",
     connecting: "En attente...",
     connected: "✅ Connecte",
     not_configured: "❌ Non configure",
@@ -42,11 +43,15 @@ const LANGUAGES: Record<string, Record<string, string>> = {
     on: "Allume",
     off: "Eteint",
     no_devices: "Aucun appareil visible. Configurez dans Parametres.",
-    config_required: "Allez dans Parametres et cliquez Se connecter a HA",
+    config_required: "Allez dans Parametres pour vous connecter",
     language: "Langue",
+    save_token: "Sauvegarder le token",
+    manual_token: "Token Long-Lived (sans expiration)",
+    open_ha: "🌐 Ouvrir HA dans le navigateur",
+    token_hint: "Copiez le token depuis HA et collez-le ici",
   },
   en: {
-    connect: "Connect to HA",
+    connect: "Connect to HA (OAuth)",
     connecting: "Waiting...",
     connected: "✅ Connected",
     not_configured: "❌ Not configured",
@@ -59,8 +64,12 @@ const LANGUAGES: Record<string, Record<string, string>> = {
     on: "On",
     off: "Off",
     no_devices: "No devices visible. Configure in Settings.",
-    config_required: "Go to Settings and click Connect to HA",
+    config_required: "Go to Settings to connect",
     language: "Language",
+    save_token: "Save token",
+    manual_token: "Long-Lived Token (no expiration)",
+    open_ha: "🌐 Open HA in browser",
+    token_hint: "Copy token from HA and paste it here",
   },
 };
 
@@ -82,6 +91,7 @@ const Content: FC = () => {
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [oauthPending, setOauthPending] = useState(false);
   const [oauthSuccess, setOauthSuccess] = useState(false);
+  const [manualToken, setManualToken] = useState("");
 
   const t = (key: string) => {
     const l = settings.language ?? "fr";
@@ -150,6 +160,21 @@ const Content: FC = () => {
     }
   };
 
+  const handleOpenHA = async () => {
+    const s = await getSettings();
+    const url = s.ha_url || "http://homeassistant.local:8123";
+    window.SteamClient.System.OpenInSystemBrowser(`${url}/profile`);
+  };
+
+  const handleSaveManualToken = async () => {
+    const s = await getSettings();
+    await saveSettings({ ha_url: s.ha_url || "http://homeassistant.local:8123", ha_token: manualToken.trim(), visible_entities: s.visible_entities ?? [], language: s.language ?? "fr" } as any);
+    setManualToken("");
+    setOauthSuccess(true);
+    await loadSettings();
+    await fetchEntities();
+  };
+
   const handleToggle = async (entity: Entity) => {
     setTogglingId(entity.entity_id);
     try {
@@ -181,15 +206,13 @@ const Content: FC = () => {
     const updated = current.includes(entity_id)
       ? current.filter((id) => id !== entity_id)
       : [...current, entity_id];
-    const newSettings = { ...settings, visible_entities: updated };
-    setSettings(newSettings);
+    setSettings({ ...settings, visible_entities: updated });
     const s = await getSettings();
     await saveSettings({ ha_url: s.ha_url, ha_token: s.ha_token, visible_entities: updated, language: s.language ?? "fr" } as any);
   };
 
   const handleLanguageChange = async (lang: string) => {
-    const newSettings = { ...settings, language: lang };
-    setSettings(newSettings);
+    setSettings({ ...settings, language: lang });
     const s = await getSettings();
     await saveSettings({ ha_url: s.ha_url, ha_token: s.ha_token, visible_entities: s.visible_entities ?? [], language: lang } as any);
   };
@@ -223,21 +246,40 @@ const Content: FC = () => {
         </PanelSectionRow>
 
         <PanelSectionRow>
-          <Field label="Home Assistant">
-            {oauthSuccess ? (
-              <div style={{ color: "#4CAF50" }}>{t("connected")}</div>
-            ) : oauthPending ? (
-              <div style={{ color: "#FF9800" }}>⏳ {t("connecting")}</div>
-            ) : (
-              <div style={{ color: isConfigured ? "#4CAF50" : "#f44336" }}>
-                {isConfigured ? t("connected") : t("not_configured")}
-              </div>
-            )}
+          <Field label="── OAuth ──" />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <Field label="Statut">
+            <div style={{ color: isConfigured ? "#4CAF50" : "#f44336" }}>
+              {isConfigured ? t("connected") : t("not_configured")}
+            </div>
           </Field>
         </PanelSectionRow>
         <PanelSectionRow>
           <ButtonItem layout="below" onClick={handleConnectOAuth} disabled={oauthPending}>
             {oauthPending ? `⏳ ${t("connecting")}` : `🔑 ${t("connect")}`}
+          </ButtonItem>
+        </PanelSectionRow>
+
+        <PanelSectionRow>
+          <Field label={`── ${t("manual_token")} ──`} />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={handleOpenHA}>
+            {t("open_ha")}
+          </ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <Field label={t("token_hint")}>
+            <TextField
+              value={manualToken}
+              onChange={(e: any) => setManualToken(e.target.value)}
+            />
+          </Field>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={handleSaveManualToken} disabled={!manualToken}>
+            💾 {t("save_token")}
           </ButtonItem>
         </PanelSectionRow>
 

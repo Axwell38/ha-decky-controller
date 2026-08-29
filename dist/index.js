@@ -79,7 +79,7 @@ function FaHome (props) {
 
 const LANGUAGES = {
     fr: {
-        connect: "Se connecter a HA",
+        connect: "Se connecter a HA (OAuth)",
         connecting: "En attente...",
         connected: "✅ Connecte",
         not_configured: "❌ Non configure",
@@ -92,11 +92,15 @@ const LANGUAGES = {
         on: "Allume",
         off: "Eteint",
         no_devices: "Aucun appareil visible. Configurez dans Parametres.",
-        config_required: "Allez dans Parametres et cliquez Se connecter a HA",
+        config_required: "Allez dans Parametres pour vous connecter",
         language: "Langue",
+        save_token: "Sauvegarder le token",
+        manual_token: "Token Long-Lived (sans expiration)",
+        open_ha: "🌐 Ouvrir HA dans le navigateur",
+        token_hint: "Copiez le token depuis HA et collez-le ici",
     },
     en: {
-        connect: "Connect to HA",
+        connect: "Connect to HA (OAuth)",
         connecting: "Waiting...",
         connected: "✅ Connected",
         not_configured: "❌ Not configured",
@@ -109,8 +113,12 @@ const LANGUAGES = {
         on: "On",
         off: "Off",
         no_devices: "No devices visible. Configure in Settings.",
-        config_required: "Go to Settings and click Connect to HA",
+        config_required: "Go to Settings to connect",
         language: "Language",
+        save_token: "Save token",
+        manual_token: "Long-Lived Token (no expiration)",
+        open_ha: "🌐 Open HA in browser",
+        token_hint: "Copy token from HA and paste it here",
     },
 };
 const getSettings = callable("get_settings");
@@ -130,6 +138,7 @@ const Content = () => {
     const [togglingId, setTogglingId] = SP_REACT.useState(null);
     const [oauthPending, setOauthPending] = SP_REACT.useState(false);
     const [oauthSuccess, setOauthSuccess] = SP_REACT.useState(false);
+    const [manualToken, setManualToken] = SP_REACT.useState("");
     const t = (key) => {
         const l = settings.language ?? "fr";
         return LANGUAGES[l]?.[key] ?? LANGUAGES["fr"][key] ?? key;
@@ -196,6 +205,19 @@ const Content = () => {
             setError(String(e));
         }
     };
+    const handleOpenHA = async () => {
+        const s = await getSettings();
+        const url = s.ha_url || "http://homeassistant.local:8123";
+        window.SteamClient.System.OpenInSystemBrowser(`${url}/profile`);
+    };
+    const handleSaveManualToken = async () => {
+        const s = await getSettings();
+        await saveSettings({ ha_url: s.ha_url || "http://homeassistant.local:8123", ha_token: manualToken.trim(), visible_entities: s.visible_entities ?? [], language: s.language ?? "fr" });
+        setManualToken("");
+        setOauthSuccess(true);
+        await loadSettings();
+        await fetchEntities();
+    };
     const handleToggle = async (entity) => {
         setTogglingId(entity.entity_id);
         try {
@@ -219,14 +241,12 @@ const Content = () => {
         const updated = current.includes(entity_id)
             ? current.filter((id) => id !== entity_id)
             : [...current, entity_id];
-        const newSettings = { ...settings, visible_entities: updated };
-        setSettings(newSettings);
+        setSettings({ ...settings, visible_entities: updated });
         const s = await getSettings();
         await saveSettings({ ha_url: s.ha_url, ha_token: s.ha_token, visible_entities: updated, language: s.language ?? "fr" });
     };
     const handleLanguageChange = async (lang) => {
-        const newSettings = { ...settings, language: lang };
-        setSettings(newSettings);
+        setSettings({ ...settings, language: lang });
         const s = await getSettings();
         await saveSettings({ ha_url: s.ha_url, ha_token: s.ha_token, visible_entities: s.visible_entities ?? [], language: lang });
     };
@@ -238,7 +258,7 @@ const Content = () => {
     if (page === "settings") {
         const switches = entities.filter((e) => e.domain === "switch");
         const lights = entities.filter((e) => e.domain === "light");
-        return (SP_JSX.jsxs(DFL.PanelSection, { title: t("settings"), children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: t("language") }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => handleLanguageChange("fr"), children: settings.language === "fr" ? "✅ Français" : "Français" }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => handleLanguageChange("en"), children: settings.language === "en" ? "✅ English" : "English" }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: "Home Assistant", children: oauthSuccess ? (SP_JSX.jsx("div", { style: { color: "#4CAF50" }, children: t("connected") })) : oauthPending ? (SP_JSX.jsxs("div", { style: { color: "#FF9800" }, children: ["\u23F3 ", t("connecting")] })) : (SP_JSX.jsx("div", { style: { color: isConfigured ? "#4CAF50" : "#f44336" }, children: isConfigured ? t("connected") : t("not_configured") })) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: handleConnectOAuth, disabled: oauthPending, children: oauthPending ? `⏳ ${t("connecting")}` : `🔑 ${t("connect")}` }) }), switches.length > 0 && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: `── ${t("switches")} ──` }) })), switches.map((entity) => (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: entity.name, children: SP_JSX.jsx(DFL.Toggle, { value: settings.visible_entities?.includes(entity.entity_id) ?? false, onChange: () => toggleVisible(entity.entity_id) }) }) }, entity.entity_id))), lights.length > 0 && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: `── ${t("lights")} ──` }) })), lights.map((entity) => (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: entity.name, children: SP_JSX.jsx(DFL.Toggle, { value: settings.visible_entities?.includes(entity.entity_id) ?? false, onChange: () => toggleVisible(entity.entity_id) }) }) }, entity.entity_id))), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => setPage("main"), children: t("back") }) })] }));
+        return (SP_JSX.jsxs(DFL.PanelSection, { title: t("settings"), children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: t("language") }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => handleLanguageChange("fr"), children: settings.language === "fr" ? "✅ Français" : "Français" }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => handleLanguageChange("en"), children: settings.language === "en" ? "✅ English" : "English" }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: "\u2500\u2500 OAuth \u2500\u2500" }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: "Statut", children: SP_JSX.jsx("div", { style: { color: isConfigured ? "#4CAF50" : "#f44336" }, children: isConfigured ? t("connected") : t("not_configured") }) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: handleConnectOAuth, disabled: oauthPending, children: oauthPending ? `⏳ ${t("connecting")}` : `🔑 ${t("connect")}` }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: `── ${t("manual_token")} ──` }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: handleOpenHA, children: t("open_ha") }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: t("token_hint"), children: SP_JSX.jsx(DFL.TextField, { value: manualToken, onChange: (e) => setManualToken(e.target.value) }) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsxs(DFL.ButtonItem, { layout: "below", onClick: handleSaveManualToken, disabled: !manualToken, children: ["\uD83D\uDCBE ", t("save_token")] }) }), switches.length > 0 && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: `── ${t("switches")} ──` }) })), switches.map((entity) => (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: entity.name, children: SP_JSX.jsx(DFL.Toggle, { value: settings.visible_entities?.includes(entity.entity_id) ?? false, onChange: () => toggleVisible(entity.entity_id) }) }) }, entity.entity_id))), lights.length > 0 && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: `── ${t("lights")} ──` }) })), lights.map((entity) => (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: entity.name, children: SP_JSX.jsx(DFL.Toggle, { value: settings.visible_entities?.includes(entity.entity_id) ?? false, onChange: () => toggleVisible(entity.entity_id) }) }) }, entity.entity_id))), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => setPage("main"), children: t("back") }) })] }));
     }
     const visibleSwitches = entities.filter((e) => e.domain === "switch" && isVisible(e.entity_id));
     const visibleLights = entities.filter((e) => e.domain === "light" && isVisible(e.entity_id));
